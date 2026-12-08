@@ -1,62 +1,41 @@
 import React, { useId, useState } from "react";
-import { calculateLoan } from "./loan.js";
+import { BalanceTimeline } from "./components/BalanceTimeline.jsx";
+import { LoanDetails } from "./components/LoanDetails.jsx";
+import { RepaymentSummary } from "./components/RepaymentSummary.jsx";
+import { calculateLoan, getBalanceCheckpoints } from "./loan.js";
 
-const currency = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-});
-
-const fields = [
-  { key: "amount", label: "Loan amount", unit: "₹" },
-  { key: "rate", label: "Annual interest rate", unit: "%" },
-  { key: "months", label: "Loan tenure", unit: "months", inputMode: "numeric" },
-];
+const defaultValues = { amount: "500000", rate: "10", months: "36" };
 
 export function LoanCalculator() {
-  const id = useId();
-  const [values, setValues] = useState({ amount: "500000", rate: "10", months: "36" });
-  const { errors, emi, interest } = calculateLoan(values);
+  const titleId = useId();
+  const [values, setValues] = useState(defaultValues);
+  const { errors, ...repayment } = calculateLoan(values);
+  const estimate = repayment.emi === undefined ? null : repayment;
+  const checkpoints = estimate ? getBalanceCheckpoints(estimate) : [];
+
+  function updateField(name, value) {
+    setValues((previous) => ({ ...previous, [name]: value }));
+  }
 
   return (
-    <main className="calculator" aria-labelledby={id + "-title"}>
-      <h1 id={id + "-title"}>Loan EMI calculator</h1>
-      <p>Estimate your monthly payment and total interest on a fixed-rate loan.</p>
+    <main className="calculator" aria-labelledby={titleId}>
+      <header className="intro">
+        <h1 id={titleId}>Loan EMI calculator</h1>
+        <p>See what you’d pay each month and how much interest you’d pay over the life of your loan.</p>
+      </header>
+
       <div className="layout">
-        <div className="inputs">
-          {fields.map(({ key, label, unit, inputMode = "decimal" }) => {
-            const fieldId = id + "-" + key;
-            return (
-              <div key={key}>
-                <label htmlFor={fieldId}>{label}</label>
-                <div className="entry">
-                  <input
-                    id={fieldId}
-                    type="number"
-                    step={key === "months" ? "1" : "any"}
-                    inputMode={inputMode}
-                    value={values[key]}
-                    onChange={(event) => setValues({ ...values, [key]: event.target.value })}
-                    aria-invalid={Boolean(errors[key])}
-                    aria-describedby={errors[key] ? fieldId + "-error" : undefined}
-                  />
-                  <span aria-hidden="true">{unit}</span>
-                </div>
-                {errors[key] && <p className="error" id={fieldId + "-error"}>{errors[key]}</p>}
-              </div>
-            );
-          })}
-        </div>
-        <div className="results" aria-live="polite" aria-atomic="true">
-          <dl>
-            <dt>Monthly EMI</dt>
-            <dd>{emi === undefined ? "—" : currency.format(emi)}</dd>
-            <dt>Total interest</dt>
-            <dd>{interest === undefined ? "—" : currency.format(interest)}</dd>
-          </dl>
-          {emi === undefined && <p>Correct the highlighted inputs to see your estimate.</p>}
-        </div>
+        <LoanDetails
+          values={values}
+          errors={errors}
+          onChange={updateField}
+          onReset={() => setValues(defaultValues)}
+        />
+        <RepaymentSummary estimate={estimate} />
       </div>
-      <p className="note">Assumes monthly payments and excludes fees.</p>
+
+      <BalanceTimeline checkpoints={checkpoints} principal={estimate?.principal} />
+      <p className="note">Assumes a fixed interest rate and monthly payments. Fees are excluded.</p>
     </main>
   );
 }
